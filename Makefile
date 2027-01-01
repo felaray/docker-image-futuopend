@@ -1,6 +1,6 @@
 .PHONY: build
 
-export FUTU_VERSION=10.14.7408
+export FUTU_VERSION=10.3.6308
 
 # 容器資源限制（可被環境變數覆蓋）
 DOCKER_CPUS   := $(or $(DOCKER_CPUS),1.0)

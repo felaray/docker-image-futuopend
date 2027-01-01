@@ -19,7 +19,6 @@ All notable changes to this project will be documented in this file.
 - POST requests from pages of other sites are refused
 
 ### Changed
-- Upgraded FutuOpenD to **v10.14.7408**
 - **Breaking:** replaced the WebSocket on port 8000 with a REST API for status checks, initialization, and SMS verification code submission
 
 ---

@@ -158,10 +158,10 @@ read -rsp 'Password: ' p; echo; printf %s "$p" | md5sum | cut -d ' ' -f 1; unset
 
 | 标签 | 来源 |
 |---|---|
-| `latest`、`10.14.7408` | `master` 分支 |
-| `dev-latest`、`10.14.7408-dev` | `dev` 分支 |
+| `latest`、`10.3.6308` | `master` 分支 |
+| `dev-latest`、`10.3.6308-dev` | `dev` 分支 |
 
-`10.14.7408` 是 OpenD 的版本。镜像只有 `linux/amd64`。变更内容请看 [CHANGELOG](./CHANGELOG.md)。
+`10.3.6308` 是 OpenD 的版本。镜像只有 `linux/amd64`。变更内容请看 [CHANGELOG](./CHANGELOG.md)。
 
 ## 开发
 
@@ -169,7 +169,7 @@ read -rsp 'Password: ' p; echo; printf %s "$p" | md5sum | cut -d ' ' -f 1; unset
 docker build -t futuopend .
 ```
 
-要换 OpenD 版本，加上 `--build-arg FUTU_VERSION=10.14.7408_Ubuntu18.04`。
+要换 OpenD 版本，加上 `--build-arg FUTU_VERSION=10.3.6308_Ubuntu18.04`。
 
 ```sh
 npm install

@@ -1,4 +1,4 @@
-# https://softwaredownload.futunn.com/Futu_OpenD_10.14.7408_Ubuntu18.04.tar.gz
+# https://softwaredownload.futunn.com/Futu_OpenD_10.3.6308_Ubuntu18.04.tar.gz
 
 # ==============================================================================
 # Stage 1: Build application dependencies
@@ -66,7 +66,7 @@ RUN apt-get -o Acquire::Retries=5 update \
 
 WORKDIR /usr/src/app
 
-ARG FUTU_VERSION=10.14.7408_Ubuntu18.04
+ARG FUTU_VERSION=10.3.6308_Ubuntu18.04
 
 COPY --from=builder /usr/local/bin/node /usr/local/bin/node
 COPY --from=builder /usr/local/bin/npm /usr/local/bin/npm
