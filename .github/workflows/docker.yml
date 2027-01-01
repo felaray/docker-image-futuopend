@@ -14,7 +14,7 @@ jobs:
         node-version: [22.x]
     runs-on: ${{ matrix.os }}
     env:
-      FUTU_VERSION: 10.3.6308
+      FUTU_VERSION: 10.14.7408
 
     steps:
       # Checkout the repository

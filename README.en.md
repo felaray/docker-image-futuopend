@@ -158,10 +158,10 @@ Do not use `echo password | md5sum`. It includes a line break, and the login fai
 
 | Tag | Source |
 |---|---|
-| `latest`, `10.3.6308` | `master` branch |
-| `dev-latest`, `10.3.6308-dev` | `dev` branch |
+| `latest`, `10.14.7408` | `master` branch |
+| `dev-latest`, `10.14.7408-dev` | `dev` branch |
 
-`10.3.6308` is the OpenD version. The image is `linux/amd64` only. See the [CHANGELOG](./CHANGELOG.md) for changes.
+`10.14.7408` is the OpenD version. The image is `linux/amd64` only. See the [CHANGELOG](./CHANGELOG.md) for changes.
 
 ## Development
 
@@ -169,7 +169,7 @@ Do not use `echo password | md5sum`. It includes a line break, and the login fai
 docker build -t futuopend .
 ```
 
-For another OpenD version, add `--build-arg FUTU_VERSION=10.3.6308_Ubuntu18.04`.
+For another OpenD version, add `--build-arg FUTU_VERSION=10.14.7408_Ubuntu18.04`.
 
 ```sh
 npm install
