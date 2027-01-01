@@ -1,252 +1,183 @@
-[繁體中文版](./README.md) | [简体中文版](./README.zh-CN.md)
+# docker-image-futuopend
 
-# Docker Image: felaray/FutuOpenD
+[繁體中文](./README.md) | [简体中文](./README.zh-CN.md) | English
 
-[![Build Status](https://github.com/kaelzhang/docker-image-futuopend/actions/workflows/docker.yml/badge.svg)](https://github.com/kaelzhang/docker-image-futuopend/actions/workflows/docker.yml)
+[![Build](https://github.com/felaray/docker-image-futuopend/actions/workflows/docker.yml/badge.svg?branch=master)](https://github.com/felaray/docker-image-futuopend/actions/workflows/docker.yml)
 
+Run Futu OpenD in Docker and log in from a browser, with no commands inside the container.
 
-Docker image for FutuOpenD on Ubuntu, the one that really works and could handle SMS verification requests.
+- **Web login**: enter the account and password once. They are saved after the login works.
+- **Verification codes**: enter graphic and SMS codes on the same page.
+- **Account protection**: a wrong password stops the retries, so the remaining attempts are not used up.
 
-The container will start
-- A FutuOpenD agent
-- A REST API server which could help to check the ready status of the FutuOpenD agent and make it possible for you to submit an SMS verification code.
+> [!WARNING]
+> **Breaking change (2027-01-01): port 8000 is now a web page and REST API instead of a WebSocket. The two are not compatible.**
+> Both `latest` and `10.3.6308` now hold the new version. If your program connects to port 8000, change it before you update the image.
 
-The image is always built with `DOCKER_DEFAULT_PLATFORM=linux/amd64` ([why?](https://stackoverflow.com/questions/71040681/qemu-x86-64-could-not-open-lib64-ld-linux-x86-64-so-2-no-such-file-or-direc)) and could be `docker-run` on both Ubuntu and MacOS.
+| | Before | Now |
+|---|---|---|
+| Check the state | Send `STATUS` over the WebSocket | `GET /status` |
+| Learn that a code is needed, or that login worked | The server pushes `REQUEST_CODE` or `CONNECTED` | Poll `GET /status` |
+| Submit an SMS code | Send `VERIFY_CODE` over the WebSocket | `POST /verification-code`, or use the web page |
+| Start the login | Send `INIT` over the WebSocket | `POST /init` |
+| Wrong password | Retries at once | Stops until you enter it again |
+| OpenD exits unexpectedly | Restarts at once | Waits 5 seconds, then longer each time |
 
+**Not affected**: the OpenD API on port 11111 and the existing environment variables. If you only use the Futu SDK on 11111, your code needs no change.
 
-> **Only want to offer quotes?** Port 11111 of this image includes full trading access. Use it with [docker-image-futuopend-gateway](https://github.com/felaray/docker-image-futuopend-gateway), which forwards quotes and subscriptions only, and comes with a compose file that starts both.
+If you need the old version, build it from [the source before this change](https://github.com/felaray/docker-image-futuopend/tree/df17ce4).
 
-## Table of Content
-
-- [Docker Image](#install)
-- [NPM package @ostai/futuopend](#)
-
-## Install
-
-```sh
-# Recommended (to pull an image by providing specific tag name)
-docker pull felaray/futuopend:10.3.6308
-```
-
-Or
-
-```sh
-docker pull felaray/futuopend:latest
-```
-
-## Lastest FutuOpenD Image Version
-
-- 10.3.6308_Ubuntu18.04
-- 9.4.5418_Ubuntu16.04
-- 9.4.5408_Ubuntu16.04
-- 9.3.5308_Ubuntu16.04
-- 9.2.5208_Ubuntu16.04
-
-[Other versions](https://hub.docker.com/r/felaray/futuopend/tags)
-
-## Usage
-
-### Environment Variables
-
-- **FUTU_LOGIN_ACCOUNT** `string` optional, login account
-- **FUTU_LOGIN_PWD_MD5** `string` optional, login password ciphertext (32-bit MD5 encrypted hexadecimal).
-- **FUTU_LANG** `string` defaults to `chs`
-- **FUTU_LOG_LEVEL** `string` defaults to `no`, options:
-  - `"no"` no log (the default value)
-  - `"debug"` the most detailed
-  - `"info"` less detailed
-- **FUTU_IP** `string` defaults to `"0.0.0.0"`, different from the default ip binding address of the FutuOpenD cli, so that it could accept connections from other containers.
-- **FUTU_PORT** `integer` the port of the FutuOpenD, defaults to `11111`
-- **SERVER_PORT** `integer` the port of the REST API server, defaults to `8000`
-- **FUTU_INIT_ON_START** `string="yes"` whether it will initialize the Futu OpenD agent on the start, defaults to `"yes"`
-- **FUTU_SUPERVISE_PROCESS** `string="yes"` whether it will supervise the FutuOpenD process
-
-### Generate FUTU_LOGIN_PWD_MD5 (Windows / Linux / macOS)
-
-`FUTU_LOGIN_PWD_MD5` must be a 32-character lowercase hex MD5 string (without spaces or newlines).
-
-1. Set a plaintext password variable first.
-
-Windows PowerShell:
-
-```powershell
-$plain = "your_password_here"
-```
-
-Linux/macOS (bash/zsh):
-
-```sh
-plain='your_password_here'
-```
-
-2. Windows PowerShell 5.1
-
-```powershell
-$bytes = [System.Text.Encoding]::UTF8.GetBytes($plain)
-$md5 = [System.Security.Cryptography.MD5]::Create()
-$hashBytes = $md5.ComputeHash($bytes)
-$pwdMd5 = ($hashBytes | ForEach-Object { $_.ToString("x2") }) -join ""
-$pwdMd5
-```
-
-3. PowerShell 7+
-
-```powershell
-$bytes = [System.Text.Encoding]::UTF8.GetBytes($plain)
-$hashBytes = [System.Security.Cryptography.MD5]::HashData($bytes)
-$pwdMd5 = ($hashBytes | ForEach-Object { $_.ToString("x2") }) -join ""
-$pwdMd5
-```
-
-4. Linux (GNU coreutils)
-
-```sh
-pwd_md5=$(printf %s "$plain" | md5sum | awk '{print $1}')
-echo "$pwd_md5"
-```
-
-5. macOS
-
-```sh
-pwd_md5=$(printf %s "$plain" | md5)
-echo "$pwd_md5"
-```
-
-### Docker Run: How to start the container
-
-```sh
-docker run \
---name FutuOpenD \
--e "SERVER_PORT=8081" \
--p 8081:8081 \
--p 11111:11111 \
--e "FUTU_LOGIN_ACCOUNT=$your_futu_id" \
--e "FUTU_LOGIN_PWD_MD5=$your_password_md5" \
-felaray/futuopend:latest
-```
-
-### REST API Server
-
-```sh
-curl http://localhost:8081/status
-```
-
-Example response:
-
-```json
-{
-  "status": 1,
-  "state": "REQUESTING_VERIFICATION_CODE"
-}
-```
-
-Initialize the FutuOpenD agent:
-
-```sh
-curl -X POST http://localhost:8081/init
-```
-
-Submit an SMS verification code:
-
-```sh
-curl -X POST http://localhost:8081/verification-code \
-  -H "Content-Type: application/json" \
-  -d "{\"code\":\"123456\"}"
-```
-
-If you prefer Node.js:
-
-```js
-const baseUrl = 'http://localhost:8081'
-
-const status = await fetch(`${baseUrl}/status`).then(r => r.json())
-console.log(status)
-
-await fetch(`${baseUrl}/init`, { method: 'POST' })
-await fetch(`${baseUrl}/verification-code`, {
-  method: 'POST',
-  headers: {
-    'content-type': 'application/json'
-  },
-  body: JSON.stringify({ code: '123456' })
-})
-```
-
-#### Set the login on the web page
+## Quick start
 
 ```sh
 docker run -d --name FutuOpenD --restart unless-stopped \
-  -p 8000:8000 -p 11111:11111 \
+  -p 8000:8000 \
+  -p 127.0.0.1:11111:11111 \
   -v futu-login:/data \
   -v futu-opend:/root/.com.futunn.FutuOpenD \
   felaray/futuopend:latest
 ```
 
-Without `FUTU_LOGIN_ACCOUNT` and `FUTU_LOGIN_PWD_MD5`, open `http://localhost:8000/` in a browser and enter them there. Once the login works, the account and the MD5 of the password are saved to `/data`, the page is locked, and later starts use them. They can only be entered again after a login failure.
+1. Open `http://HOST:8000/` and enter the Futu account and password. The page is in Traditional Chinese.
+2. If Futu asks for a verification code, enter it on the same page.
+3. Once the page shows 已登入 (logged in), connect with the Futu SDK:
 
-A saved login **takes priority over the environment variables**. To switch accounts, delete `/data/credentials.json` and restart the container.
+```python
+from futu import OpenQuoteContext
 
-#### Graphic verification code
+ctx = OpenQuoteContext(host="127.0.0.1", port=11111)
+print(ctx.get_market_snapshot(["HK.00700"]))
+ctx.close()
+```
 
-After several wrong passwords Futu asks for a graphic verification code, and the state becomes `REQUESTING_GRAPHIC_CODE`. Open `http://localhost:8081/captcha` in a browser to see the image and enter the code.
+The two volumes keep the login and OpenD's own data, so an updated container does not ask for the password again. Futu may still ask for a verification code.
 
-Or call the API: `GET /captcha.png` for the image, `POST /captcha` (`{"code":"abc123"}`) to submit, `POST /captcha/refresh` for a new image.
+## Security
 
-#### Login failures
+| Port | What it serves | Protection |
+|---|---|---|
+| 11111 | The OpenD API, **including account and trading functions** | None |
+| 8000 | Login page and status API | None |
 
-When the account or password is refused, the state becomes `LOGIN_FAILED` and retrying stops, to save the tries left (`chances_left`). Fix the environment variables and recreate the container. Three other login failures in a row also stop it; `POST /init` tries again.
+- Do not expose either port to the internet. The example above opens 11111 to the local machine only.
+- The browser turns the password into an MD5 before sending it, and only the MD5 is saved. It is still enough to log in to OpenD, so protect it like the password.
+- **Other devices or cloud programs only need quotes?** Add [docker-image-futuopend-gateway](https://github.com/felaray/docker-image-futuopend-gateway). It forwards quotes and subscriptions only, and has a compose file that starts both.
 
-> The REST API has no login. Use it on a trusted network only, never in public.
+## Common situations
 
-# @ostai/futuopend
+**Login failed (`LOGIN_FAILED`)**
+Check the account and password in the Futu app or website first, then enter them again on the login page. The page shows the attempts left.
 
-## Install
+**The Futu password was changed**
+The next login fails and stops. Enter the new password on the login page.
+
+**Switching accounts**
+The setup form is locked after a login works, so delete the saved login first:
 
 ```sh
-npm i @ostai/futuopend
+docker exec FutuOpenD rm /data/credentials.json
+docker restart FutuOpenD
 ```
 
-## Usage
+If the login environment variables are set, the restarted container uses those.
 
-```js
-const {
-  // The client manager to connect to the REST API server
-  FutuOpenDManager,
-  // STATUS enum shared by the REST API server
-  STATUS,
-  // To start the mock server with a mocked FutuOpenD for testing purposes
-  startMockServer
-} = require('@ostai/futuopend')
+**OpenD exits unexpectedly**
+It restarts after 5 seconds, doubled each time up to 5 minutes. Three login failures in a row stop it; `POST /init` tries again.
 
-const kill = startMockServer({
-  port
-})
-```
+## REST API
 
+Only needed for automation. The login page is enough otherwise.
 
-
-# For contributors
-
-## How to build your own image
+| Request | Description |
+|---|---|
+| `GET /status` | Current state |
+| `POST /setup` | Set the login: `{"account":"...","password_md5":"..."}`. Only in `SETUP_REQUIRED` or `LOGIN_FAILED` |
+| `POST /verification-code` | Submit an SMS code: `{"code":"123456"}` |
+| `GET /captcha.png` | Image of the graphic code |
+| `POST /captcha` | Submit a graphic code: `{"code":"abc123"}` |
+| `POST /captcha/refresh` | Get another image |
+| `POST /init` | Log in again with the current account and password |
 
 ```sh
-export VERSION=10.3.6308
-export FUTU_VERSION=${VERSION}_Ubuntu18.04
+$ curl http://localhost:8000/status
+{"status":3,"state":"CONNECTED"}
 ```
+
+| `status` | `state` | Meaning |
+|---|---|---|
+| -4 | `SETUP_REQUIRED` | No account and password yet |
+| -3 | `LOGIN_FAILED` | Login failed, retries stopped |
+| -2 | `CLOSED` | OpenD has exited |
+| -1 | `ORIGIN` | Not started |
+| 0 | `INIT` | Logging in |
+| 1 | `REQUESTING_VERIFICATION_CODE` | Waiting for an SMS code |
+| 2 | `VERIFIYING_CODE` | Checking the code |
+| 3 | `CONNECTED` | Logged in |
+| 4 | `REQUESTING_GRAPHIC_CODE` | Waiting for a graphic code |
+
+After a refused password the response also has `chances_left`, the attempts left.
+
+## Advanced settings
+
+Not needed for normal use. They are for automated deployments, or for logging in with environment variables.
+
+<details>
+<summary>Environment variables</summary>
+
+| Variable | Default | Description |
+|---|---|---|
+| `FUTU_LOGIN_ACCOUNT` | none | Futu account. Leave it out to use the web page |
+| `FUTU_LOGIN_PWD_MD5` | none | MD5 of the password, 32 lowercase hexadecimal digits |
+| `FUTU_LOG_LEVEL` | `no` | OpenD log level |
+| `FUTU_INIT_ON_START` | `yes` | Log in when the container starts |
+| `FUTU_SUPERVISE_PROCESS` | `yes` | Restart OpenD when it exits |
+
+**A login saved from the web page takes priority over the environment variables.**
+
+The others can normally keep their defaults: `FUTU_PORT` (`11111`), `SERVER_PORT` (`8000`), `FUTU_IP` (`0.0.0.0`), and `FUTU_CREDENTIALS_FILE` (`/data/credentials.json`). To use another port on the host, change `docker run -p`. Keep `FUTU_LANG` at `en`: the login state is read from the English messages.
+
+**Create `FUTU_LOGIN_PWD_MD5`**
+
+PowerShell:
+
+```powershell
+$p = Read-Host 'Password'; -join ([Security.Cryptography.MD5]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($p)) | ForEach-Object { $_.ToString('x2') }); Clear-Variable p
+```
+
+Linux:
 
 ```sh
-TAG=felaray/futuopend
-
-
-docker build -t $TAG:$VERSION \
-  --build-arg FUTU_VERSION=$FUTU_VERSION \
-  .
+read -rsp 'Password: ' p; echo; printf %s "$p" | md5sum | cut -d ' ' -f 1; unset p
 ```
 
-For example:
+Do not use `echo password | md5sum`. It includes a line break, and the login fails.
+
+</details>
+
+## Image tags
+
+| Tag | Source |
+|---|---|
+| `latest`, `10.3.6308` | `master` branch |
+| `dev-latest`, `10.3.6308-dev` | `dev` branch |
+
+`10.3.6308` is the OpenD version. The image is `linux/amd64` only. See the [CHANGELOG](./CHANGELOG.md) for changes.
+
+## Development
 
 ```sh
-docker build -t felaray/futuopend:${VERSION} \
-  --build-arg FUTU_VERSION=${FUTU_VERSION} \
-  .
+docker build -t futuopend .
 ```
+
+For another OpenD version, add `--build-arg FUTU_VERSION=10.3.6308_Ubuntu18.04`.
+
+```sh
+npm install
+npm test
+```
+
+The tests use a stand-in for OpenD and never contact Futu. Run them on Linux or macOS; some cannot pass on Windows.
+
+## Credits
+
+Based on [kaelzhang/docker-image-futuopend](https://github.com/kaelzhang/docker-image-futuopend).

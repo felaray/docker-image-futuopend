@@ -1,241 +1,183 @@
-[繁體中文版](./README.md) | [English Version](./README.en.md)
- 
-# Docker Image 镜像: felaray/FutuOpenD
+# docker-image-futuopend
 
-[![Build Status](https://github.com/kaelzhang/docker-image-futuopend/actions/workflows/docker.yml/badge.svg)](https://github.com/kaelzhang/docker-image-futuopend/actions/workflows/docker.yml)
+[繁體中文](./README.md) | 简体中文 | [English](./README.en.md)
 
-真正可用的 FutuOpenD docker 镜像。
+[![Build](https://github.com/felaray/docker-image-futuopend/actions/workflows/docker.yml/badge.svg?branch=master)](https://github.com/felaray/docker-image-futuopend/actions/workflows/docker.yml)
 
-之所以创建这个项目的原因，是因为我试过很多 FutuOpenD 的 docker 镜像，要么是根本无法运行起来，要么没有处理短信验证码，或者是需要我们手动 `docker exec` 到容器里面处理验证码，导致根本不能够运维。
+在 Docker 里运行富途 OpenD，用浏览器就能登录，不用进容器执行命令。
 
-容器启动后会运行：
-- 一个 FutuOpenD agent
-- 一个 REST API 服务器，用于检查 FutuOpenD agent 的就绪状态，并支持你提交短信验证码，来进行必要的初始化
+- **网页登录**：账号密码只填一次，登录成功后自动保存。
+- **验证码**：图形和短信验证码都在同一个网页输入。
+- **保护账号**：密码错误时停止重试，避免用完剩余的登录次数。
 
-该镜像始终使用 `DOCKER_DEFAULT_PLATFORM=linux/amd64` 构建（[why?](https://stackoverflow.com/questions/71040681/qemu-x86-64-could-not-open-lib64-ld-linux-x86-64-so-2-no-such-file-or-direc)）并可在 Ubuntu 和 MacOS 上运行。
+> [!WARNING]
+> **不兼容更新（2027-01-01）：8000 端口从 WebSocket 改成网页和 REST API，两者不兼容。**
+> `latest` 和 `10.3.6308` 都已换成新版。如果你的程序会连接 8000 端口，更新镜像前请先修改。
 
-> **只想对外提供行情？** 这个镜像的 11111 端口包含完整的交易功能。请搭配 [docker-image-futuopend-gateway](https://github.com/felaray/docker-image-futuopend-gateway)，它只转发行情和订阅，并附上同时启动两者的 compose 文件。
+| | 旧版 | 新版 |
+|---|---|---|
+| 查询状态 | WebSocket 发送 `STATUS` | `GET /status` |
+| 得知需要验证码、已登录 | 服务器主动推送 `REQUEST_CODE`、`CONNECTED` | 定期查询 `GET /status` |
+| 提交短信验证码 | WebSocket 发送 `VERIFY_CODE` | `POST /verification-code`，或在网页输入 |
+| 开始登录 | WebSocket 发送 `INIT` | `POST /init` |
+| 密码错误 | 立刻重试 | 停止，等你重新输入 |
+| OpenD 意外退出 | 立刻重启 | 等 5 秒起，逐次加长 |
 
-## 安装
+**不受影响**：11111 端口的 OpenD API，以及原有的环境变量。只用富途 SDK 连接 11111 的话，不用改程序。
 
-```sh
-docker pull felaray/futuopend:latest
-```
+需要旧版的话，请从[更新前的源代码](https://github.com/felaray/docker-image-futuopend/tree/df17ce4)自行构建。
 
-或者
-
-```sh
-docker pull felaray/futuopend:10.3.6308
-```
-
-## 最新支持的 FutuOpenD 镜像版本
-
-- 10.3.6308_Ubuntu18.04
-- 9.4.5418_Ubuntu16.04
-- 9.4.5408_Ubuntu16.04
-- 9.3.5308_Ubuntu16.04
-- 9.2.5208_Ubuntu16.04
-
-[其他版本](https://hub.docker.com/r/felaray/futuopend/tags)
-
-## 用法
-
-### 环境变量
-
-- **FUTU_LOGIN_ACCOUNT** `string`（可省略，改用网页设置）
-- **FUTU_LOGIN_PWD_MD5** `string`（可省略，改用网页设置）
-- **FUTU_LANG** `string`，默认 `chs`
-- **FUTU_LOG_LEVEL** `string`，默认 `no`
-- **FUTU_IP** `string`, 默认 `"0.0.0.0"`, 不同于 FutuOpenD CMD 的默认 IP `127.0.0.1`，由于这个仓库的目的是用于 kubernetes 集群，需要让 FutuOpenD 能够接受其他容器的请求。
-- **FUTU_PORT** `integer`，FutuOpenD 的端口，默认 `11111`
-- **SERVER_PORT** `integer`，REST API 服务器的端口，默认 `8000`
-- **FUTU_INIT_ON_START** `string="yes"`，容器启动时是否初始化 Futu OpenD agent，默认 `"yes"`
-- **FUTU_SUPERVISE_PROCESS** `string="yes"` 是否需要监控 FutuOpenD 子进程，并且在退出的时候尝试重新连接。
-
-### 生成 FUTU_LOGIN_PWD_MD5（Windows / Linux / macOS）
-
-`FUTU_LOGIN_PWD_MD5` 需要 32 位小写十六进制 MD5 字符串（不包含空格和换行）。
-
-1. 先设置明文密码变量
-
-Windows PowerShell：
-
-```powershell
-$plain = "your_password_here"
-```
-
-Linux/macOS（bash/zsh）：
-
-```sh
-plain='your_password_here'
-```
-
-2. Windows PowerShell 5.1
-
-```powershell
-$bytes = [System.Text.Encoding]::UTF8.GetBytes($plain)
-$md5 = [System.Security.Cryptography.MD5]::Create()
-$hashBytes = $md5.ComputeHash($bytes)
-$pwdMd5 = ($hashBytes | ForEach-Object { $_.ToString("x2") }) -join ""
-$pwdMd5
-```
-
-3. PowerShell 7+
-
-```powershell
-$bytes = [System.Text.Encoding]::UTF8.GetBytes($plain)
-$hashBytes = [System.Security.Cryptography.MD5]::HashData($bytes)
-$pwdMd5 = ($hashBytes | ForEach-Object { $_.ToString("x2") }) -join ""
-$pwdMd5
-```
-
-4. Linux（GNU coreutils）
-
-```sh
-pwd_md5=$(printf %s "$plain" | md5sum | awk '{print $1}')
-echo "$pwd_md5"
-```
-
-5. macOS
-
-```sh
-pwd_md5=$(printf %s "$plain" | md5)
-echo "$pwd_md5"
-```
-
-### Docker Run：如何启动容器
-
-```sh
-docker run \
---name FutuOpenD \
--e "SERVER_PORT=8081" \
--p 8081:8081 \
--p 11111:11111 \
--e "FUTU_LOGIN_ACCOUNT=$your_futu_id" \
--e "FUTU_LOGIN_PWD_MD5=$your_password_md5" \
-felaray/futuopend:latest
-```
-
-### REST API 服务器
-
-```sh
-curl http://localhost:8081/status
-```
-
-返回示例：
-
-```json
-{
-  "status": 1,
-  "state": "REQUESTING_VERIFICATION_CODE"
-}
-```
-
-初始化 FutuOpenD agent：
-
-```sh
-curl -X POST http://localhost:8081/init
-```
-
-提交短信验证码：
-
-```sh
-curl -X POST http://localhost:8081/verification-code \
-  -H "Content-Type: application/json" \
-  -d "{\"code\":\"123456\"}"
-```
-
-如果你偏好 Node.js：
-
-```js
-const baseUrl = 'http://localhost:8081'
-
-const status = await fetch(`${baseUrl}/status`).then(r => r.json())
-console.log(status)
-
-await fetch(`${baseUrl}/init`, { method: 'POST' })
-await fetch(`${baseUrl}/verification-code`, {
-  method: 'POST',
-  headers: {
-    'content-type': 'application/json'
-  },
-  body: JSON.stringify({ code: '123456' })
-})
-```
-
-#### 在网页上设置账号密码
+## 快速开始
 
 ```sh
 docker run -d --name FutuOpenD --restart unless-stopped \
-  -p 8000:8000 -p 11111:11111 \
+  -p 8000:8000 \
+  -p 127.0.0.1:11111:11111 \
   -v futu-login:/data \
   -v futu-opend:/root/.com.futunn.FutuOpenD \
   felaray/futuopend:latest
 ```
 
-不设置 `FUTU_LOGIN_ACCOUNT` 和 `FUTU_LOGIN_PWD_MD5` 时，用浏览器打开 `http://localhost:8000/` 输入即可。登录成功后账号和密码的 MD5 会存到 `/data`，设置页随即锁定，之后启动会直接使用。只有登录失败时才能重新输入。
+1. 打开 `http://主机:8000/`，输入富途账号和密码。
+2. 如果富途要求验证码，在同一页输入。
+3. 显示“已登入”后，就能用富途 SDK 连接（登录页的界面是繁体中文）：
 
-已保存的账号密码**优先于环境变量**。要换账号，请删除 `/data/credentials.json` 再重启容器。
+```python
+from futu import OpenQuoteContext
 
-#### 图形验证码
+ctx = OpenQuoteContext(host="127.0.0.1", port=11111)
+print(ctx.get_market_snapshot(["HK.00700"]))
+ctx.close()
+```
 
-多次输错密码后，富途会要求图形验证码，此时状态是 `REQUESTING_GRAPHIC_CODE`。用浏览器打开 `http://localhost:8081/captcha`，看图输入即可。
+两个 volume 分别保存登录信息和 OpenD 自己的数据，更新容器后不用重新输入账号密码。富途仍可能再次要求验证码。
 
-也可以直接调用 API：`GET /captcha.png` 获取图片、`POST /captcha`（`{"code":"abc123"}`）提交、`POST /captcha/refresh` 换一张。
+## 安全须知
 
-#### 登录失败
+| 端口 | 内容 | 保护 |
+|---|---|---|
+| 11111 | OpenD API，**包含账户和交易功能** | 无 |
+| 8000 | 登录页和状态 API | 无 |
 
-账号或密码不符时，状态会变成 `LOGIN_FAILED` 并停止重试，避免用完剩余次数（`chances_left`）。修正环境变量后重建容器即可。其他原因连续登录失败 3 次也会停止，可用 `POST /init` 再试。
+- 两个端口都不要对外公开。上面的示例只让本机连接 11111。
+- 密码会在浏览器先转成 MD5 再发送，也只保存 MD5。但它足以登录 OpenD，请当成密码保护。
+- **其他设备或云端程序只需要行情？** 请搭配 [docker-image-futuopend-gateway](https://github.com/felaray/docker-image-futuopend-gateway)。它只转发行情和订阅，并附上同时启动两者的 compose 文件。
 
-> REST API 没有登录保护，请只在信任的网络使用，不要对外公开。
+## 常见情况
 
-# @ostai/futuopend
+**登录失败（`LOGIN_FAILED`）**
+先到富途 App 或官网确认账号密码正确，再到登录页重新输入。页面会显示剩余次数。
 
-## 安装
+**改了富途密码**
+下次登录时会失败并停止，到登录页输入新密码即可。
+
+**换账号**
+登录成功后设置页会锁定，要先删除已保存的登录信息：
 
 ```sh
-npm i @ostai/futuopend
+docker exec FutuOpenD rm /data/credentials.json
+docker restart FutuOpenD
 ```
 
-## 用法
+如果设置了账号密码的环境变量，重启后会改用环境变量登录。
 
-```js
-const {
-  // 连接到 REST API 服务器的 client manager
-  FutuOpenDManager,
-  // REST API 服务器状态枚举
-  STATUS,
-  // 启动带 mocked FutuOpenD 的测试服务器
-  startMockServer
-} = require('@ostai/futuopend')
+**OpenD 意外退出**
+会自动重启，间隔从 5 秒开始加倍，最长 5 分钟。连续登录失败 3 次则会停止，可用 `POST /init` 再试。
 
-const kill = startMockServer({
-  port
-})
-```
+## REST API
 
-# 贡献者指南
+需要自动化时才用得到，一般使用登录页就够了。
 
-## 如何构建你自己的镜像
+| 请求 | 说明 |
+|---|---|
+| `GET /status` | 当前状态 |
+| `POST /setup` | 设置登录：`{"account":"...","password_md5":"..."}`，只有 `SETUP_REQUIRED` 或 `LOGIN_FAILED` 时可用 |
+| `POST /verification-code` | 提交短信验证码：`{"code":"123456"}` |
+| `GET /captcha.png` | 图形验证码的图片 |
+| `POST /captcha` | 提交图形验证码：`{"code":"abc123"}` |
+| `POST /captcha/refresh` | 换一张图 |
+| `POST /init` | 用现有的账号密码再次登录 |
 
 ```sh
-export VERSION=10.3.6308
-export FUTU_VERSION=${VERSION}_Ubuntu18.04
+$ curl http://localhost:8000/status
+{"status":3,"state":"CONNECTED"}
 ```
+
+| `status` | `state` | 意思 |
+|---|---|---|
+| -4 | `SETUP_REQUIRED` | 还没有账号密码 |
+| -3 | `LOGIN_FAILED` | 登录失败，已停止重试 |
+| -2 | `CLOSED` | OpenD 已退出 |
+| -1 | `ORIGIN` | 尚未启动 |
+| 0 | `INIT` | 登录中 |
+| 1 | `REQUESTING_VERIFICATION_CODE` | 等待短信验证码 |
+| 2 | `VERIFIYING_CODE` | 验证中 |
+| 3 | `CONNECTED` | 已登录 |
+| 4 | `REQUESTING_GRAPHIC_CODE` | 等待图形验证码 |
+
+密码被拒绝后，响应会多一个 `chances_left`，表示剩余次数。
+
+## 高级设置
+
+一般使用不用设置。自动化部署，或想用环境变量登录时才需要。
+
+<details>
+<summary>环境变量</summary>
+
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `FUTU_LOGIN_ACCOUNT` | 无 | 富途账号。不设置就用网页输入 |
+| `FUTU_LOGIN_PWD_MD5` | 无 | 密码的 MD5，32 位小写十六进制 |
+| `FUTU_LOG_LEVEL` | `no` | OpenD 的日志级别 |
+| `FUTU_INIT_ON_START` | `yes` | 启动容器时自动登录 |
+| `FUTU_SUPERVISE_PROCESS` | `yes` | OpenD 退出后自动重启 |
+
+**网页保存的登录信息优先于环境变量。**
+
+其他变量通常保持默认：`FUTU_PORT`（`11111`）、`SERVER_PORT`（`8000`）、`FUTU_IP`（`0.0.0.0`）、`FUTU_CREDENTIALS_FILE`（`/data/credentials.json`）。要换对外的端口，改 `docker run -p` 即可。`FUTU_LANG` 请保留 `en`，登录状态是靠英文消息判断的。
+
+**生成 `FUTU_LOGIN_PWD_MD5`**
+
+PowerShell：
+
+```powershell
+$p = Read-Host 'Password'; -join ([Security.Cryptography.MD5]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($p)) | ForEach-Object { $_.ToString('x2') }); Clear-Variable p
+```
+
+Linux：
 
 ```sh
-TAG=felaray/futuopend
-
-
-docker build -t $TAG:$VERSION \
-  --build-arg FUTU_VERSION=$FUTU_VERSION \
-  .
+read -rsp 'Password: ' p; echo; printf %s "$p" | md5sum | cut -d ' ' -f 1; unset p
 ```
 
-例如:
+不要用 `echo 密码 | md5sum`，它会多算一个换行，导致登录失败。
+
+</details>
+
+## 镜像版本
+
+| 标签 | 来源 |
+|---|---|
+| `latest`、`10.3.6308` | `master` 分支 |
+| `dev-latest`、`10.3.6308-dev` | `dev` 分支 |
+
+`10.3.6308` 是 OpenD 的版本。镜像只有 `linux/amd64`。变更内容请看 [CHANGELOG](./CHANGELOG.md)。
+
+## 开发
 
 ```sh
-docker build -t felaray/futuopend:${VERSION} \
-  --build-arg FUTU_VERSION=${FUTU_VERSION} \
-  .
+docker build -t futuopend .
 ```
+
+要换 OpenD 版本，加上 `--build-arg FUTU_VERSION=10.3.6308_Ubuntu18.04`。
+
+```sh
+npm install
+npm test
+```
+
+测试使用模拟的 OpenD，不会连到富途。请在 Linux 或 macOS 执行，有些测试无法在 Windows 上通过。
+
+## 致谢
+
+本项目源自 [kaelzhang/docker-image-futuopend](https://github.com/kaelzhang/docker-image-futuopend)。
