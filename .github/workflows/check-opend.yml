@@ -1,0 +1,47 @@
+name: Check for a new OpenD
+
+on:
+  schedule:
+    - cron: '17 1 * * 1' # Mondays, 09:17 in Taipei
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Open an issue when Futu has a newer version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          current=$(sed -nE 's/^ +FUTU_VERSION: ([0-9.]+)$/\1/p' .github/workflows/docker.yml | head -n 1)
+          url=$(curl -fsS --retry 3 -o /dev/null -w '%{redirect_url}' 'https://www.futunn.com/download/fetch-lasted-link?name=opend-ubuntu')
+          latest=$(sed -nE 's#^https://softwaredownload\.futunn\.com/Futu_OpenD_([0-9]+(\.[0-9]+)+)_Ubuntu[0-9.]+\.tar\.gz$#\1#p' <<< "$url")
+          if [ -z "$current" ] || [ -z "$latest" ]; then
+            echo "::error::Could not read a version (current: '$current', latest: '$latest')"
+            exit 1
+          fi
+          echo "current $current, latest $latest"
+          if [ "$(printf '%s\n' "$current" "$latest" | sort -V | tail -n 1)" = "$current" ]; then
+            exit 0
+          fi
+
+          title="OpenD $latest 已發佈"
+          if gh issue list --state all --limit 200 --json title --jq '.[].title' | grep -Fxq "$title"; then
+            echo "already reported"
+            exit 0
+          fi
+          gh issue create --title "$title" --body "目前 \`master\` 使用 $current，富途已發佈 $latest。
+
+          下載：$url
+
+          1. 在 \`dev\` 修改 \`docker.yml\`、\`Dockerfile\`、\`Makefile\` 的版本號。
+          2. 測試登入、驗證碼和查價後，再合併到 \`master\`。
+          3. 一併確認 [gateway](https://github.com/felaray/docker-image-futuopend-gateway) 的 \`futu-api\` 版本。"
