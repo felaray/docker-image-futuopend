@@ -6,8 +6,9 @@ const {
   FutuManager
 } = require('./futu')
 
-const login_account = env('FUTU_LOGIN_ACCOUNT', env.required)
+const login_account = env('FUTU_LOGIN_ACCOUNT', null, '')
 const login_pwd_md5 = env('FUTU_LOGIN_PWD_MD5', null, '')
+const credentials_file = env('FUTU_CREDENTIALS_FILE', null, '/data/credentials.json')
 
 // Removed in new versions of FutuOpenD
 // const login_region = env('FUTU_LOGIN_REGION', env.required)
@@ -26,6 +27,7 @@ const FUTU_CMD = env('FUTU_CMD', env.required)
 new FutuManager(FUTU_CMD, {
   login_account,
   login_pwd_md5,
+  credentials_file,
   // login_region,
   lang,
   log_level,

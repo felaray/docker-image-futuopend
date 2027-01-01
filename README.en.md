@@ -14,6 +14,8 @@ The container will start
 The image is always built with `DOCKER_DEFAULT_PLATFORM=linux/amd64` ([why?](https://stackoverflow.com/questions/71040681/qemu-x86-64-could-not-open-lib64-ld-linux-x86-64-so-2-no-such-file-or-direc)) and could be `docker-run` on both Ubuntu and MacOS.
 
 
+> **Only want to offer quotes?** Port 11111 of this image includes full trading access. Use it with [docker-image-futuopend-gateway](https://github.com/felaray/docker-image-futuopend-gateway), which forwards quotes and subscriptions only, and comes with a compose file that starts both.
+
 ## Table of Content
 
 - [Docker Image](#install)
@@ -46,8 +48,8 @@ docker pull felaray/futuopend:latest
 
 ### Environment Variables
 
-- **FUTU_LOGIN_ACCOUNT** `string` required, login account
-- **FUTU_LOGIN_PWD_MD5** `string` required, login password ciphertext (32-bit MD5 encrypted hexadecimal).
+- **FUTU_LOGIN_ACCOUNT** `string` optional, login account
+- **FUTU_LOGIN_PWD_MD5** `string` optional, login password ciphertext (32-bit MD5 encrypted hexadecimal).
 - **FUTU_LANG** `string` defaults to `chs`
 - **FUTU_LOG_LEVEL** `string` defaults to `no`, options:
   - `"no"` no log (the default value)
@@ -169,6 +171,32 @@ await fetch(`${baseUrl}/verification-code`, {
   body: JSON.stringify({ code: '123456' })
 })
 ```
+
+#### Set the login on the web page
+
+```sh
+docker run -d --name FutuOpenD --restart unless-stopped \
+  -p 8000:8000 -p 11111:11111 \
+  -v futu-login:/data \
+  -v futu-opend:/root/.com.futunn.FutuOpenD \
+  felaray/futuopend:latest
+```
+
+Without `FUTU_LOGIN_ACCOUNT` and `FUTU_LOGIN_PWD_MD5`, open `http://localhost:8000/` in a browser and enter them there. Once the login works, the account and the MD5 of the password are saved to `/data`, the page is locked, and later starts use them. They can only be entered again after a login failure.
+
+A saved login **takes priority over the environment variables**. To switch accounts, delete `/data/credentials.json` and restart the container.
+
+#### Graphic verification code
+
+After several wrong passwords Futu asks for a graphic verification code, and the state becomes `REQUESTING_GRAPHIC_CODE`. Open `http://localhost:8081/captcha` in a browser to see the image and enter the code.
+
+Or call the API: `GET /captcha.png` for the image, `POST /captcha` (`{"code":"abc123"}`) to submit, `POST /captcha/refresh` for a new image.
+
+#### Login failures
+
+When the account or password is refused, the state becomes `LOGIN_FAILED` and retrying stops, to save the tries left (`chances_left`). Fix the environment variables and recreate the container. Three other login failures in a row also stop it; `POST /init` tries again.
+
+> The REST API has no login. Use it on a trusted network only, never in public.
 
 # @ostai/futuopend
 

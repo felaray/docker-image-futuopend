@@ -3,6 +3,9 @@
 /src/*
 !src/check.js
 !src/common.js
+!src/credentials.js
 !src/futu.js
+!src/md5.js
+!src/page.js
 !src/start.js
 !package*.json

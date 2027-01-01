@@ -102,6 +102,9 @@ RUN ls -la ./node_modules \
 && node ./src/check.js \
 && rm ./src/check.js
 
+# Holds the login entered on the web page
+RUN mkdir -p /data && chmod 700 /data
+
 ENV FUTU_LOGIN_ACCOUNT=
 ENV FUTU_LOGIN_PWD_MD5=
 # ENV FUTU_LOGIN_REGION=sh

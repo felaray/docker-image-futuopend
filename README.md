@@ -17,6 +17,8 @@
 
 該鏡像一律使用 `DOCKER_DEFAULT_PLATFORM=linux/amd64` 建置（[why?](https://stackoverflow.com/questions/71040681/qemu-x86-64-could-not-open-lib64-ld-linux-x86-64-so-2-no-such-file-or-direc)），可在 Ubuntu 與 MacOS 上執行。
 
+> **只想對外提供查價？** 這個映像檔的 11111 埠包含完整的交易功能。請搭配 [docker-image-futuopend-gateway](https://github.com/felaray/docker-image-futuopend-gateway)，它只轉發行情和訂閱，並附上同時啟動兩者的 compose 檔。
+
 ## 安裝
 
 ```sh
@@ -43,8 +45,8 @@ docker pull felaray/futuopend:10.3.6308
 
 ### 環境變數
 
-- **FUTU_LOGIN_ACCOUNT** `string`（必填）
-- **FUTU_LOGIN_PWD_MD5** `string`（必填）
+- **FUTU_LOGIN_ACCOUNT** `string`（可省略，改用網頁設定）
+- **FUTU_LOGIN_PWD_MD5** `string`（可省略，改用網頁設定）
 - **FUTU_LANG** `string`，預設 `chs`
 - **FUTU_LOG_LEVEL** `string`，預設 `no`
 - **FUTU_IP** `string`，預設 `"0.0.0.0"`。這與 FutuOpenD CLI 的預設 IP `127.0.0.1` 不同；由於本專案常用於 Kubernetes 叢集，需要讓 FutuOpenD 可以接受其他容器的請求。
@@ -176,6 +178,32 @@ await fetch(`${baseUrl}/verification-code`, {
   body: JSON.stringify({ code: '123456' })
 })
 ```
+
+#### 在網頁上設定帳密
+
+```sh
+docker run -d --name FutuOpenD --restart unless-stopped \
+  -p 8000:8000 -p 11111:11111 \
+  -v futu-login:/data \
+  -v futu-opend:/root/.com.futunn.FutuOpenD \
+  felaray/futuopend:latest
+```
+
+不設定 `FUTU_LOGIN_ACCOUNT` 和 `FUTU_LOGIN_PWD_MD5` 時，用瀏覽器打開 `http://localhost:8000/` 輸入即可。登入成功後帳號和密碼的 MD5 會存到 `/data`，設定頁隨即鎖定，之後啟動會直接使用。只有登入失敗時才能重新輸入。
+
+已儲存的帳密**優先於環境變數**。要換帳號，請刪除 `/data/credentials.json` 再重啟容器。
+
+#### 圖形驗證碼
+
+多次輸錯密碼後，富途會要求圖形驗證碼，此時狀態是 `REQUESTING_GRAPHIC_CODE`。用瀏覽器打開 `http://localhost:8081/captcha`，看圖輸入即可。
+
+也可以直接呼叫 API：`GET /captcha.png` 取得圖片、`POST /captcha`（`{"code":"abc123"}`）提交、`POST /captcha/refresh` 換一張。
+
+#### 登入失敗
+
+帳號或密碼不符時，狀態會變成 `LOGIN_FAILED` 並停止重試，避免用完剩餘次數（`chances_left`）。修正環境變數後重建容器即可。其他原因連續登入失敗 3 次也會停止，可用 `POST /init` 再試。
+
+> REST API 沒有登入保護，請只在信任的網路使用，不要對外公開。
 
 # @ostai/futuopend
 
